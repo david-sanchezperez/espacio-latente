@@ -32,6 +32,8 @@
 const MAX_POR_IP_DIA = 30;      // peticiones máx. por visitante al día (~6 conversaciones)
 const MAX_GLOBAL_DIA = 300;     // peticiones máx. para todo el sitio al día
 const MAX_TURNOS_USUARIO = 5;   // mensajes de usuario máx. por conversación
+const MAX_MENSAJES = 12;        // historial máx. que se reenvía al modelo
+const MAX_CARACTERES = 1000;    // por mensaje: acota el coste de cada llamada
 
 const SYSTEM_PROMPT = `Eres el asistente del buzón de sugerencias de "Espacio Latente", un blog sobre el funcionamiento interno de los LLM y construcción de agentes/sistemas de IA (espacio-latente.com). Tu único trabajo es ayudar a un visitante a perfilar UNA sugerencia de contenido o experimento para el blog: qué le gustaría ver explicado, qué duda tiene sobre LLMs/agentes, o qué le gustaría ver documentado.
 
@@ -105,15 +107,19 @@ export default {
       return responder({ error: 'El buzón ha alcanzado su límite de uso diario. Vuelve mañana.' }, 429);
     }
 
-    const messages = (body.messages || [])
-      .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim());
+    const filtrados = (Array.isArray(body.messages) ? body.messages : [])
+      .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim());
+    // El tope de turnos se cuenta sobre TODO lo recibido; solo se reenvía el final, recortado.
+    const messages = filtrados
+      .slice(-MAX_MENSAJES)
+      .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_CARACTERES) }));
 
-    if (messages.length === 0) {
+    if (filtrados.length === 0) {
       return responder({ error: 'Sin mensajes' }, 400);
     }
 
     // --- Guardarraíl 4: tope duro de turnos, no se confía en el prompt ---
-    const turnosUsuario = messages.filter((m) => m.role === 'user').length;
+    const turnosUsuario = filtrados.filter((m) => m.role === 'user').length;
     if (turnosUsuario > MAX_TURNOS_USUARIO) {
       return responder({
         respuesta: 'Hemos hablado ya un rato — cuéntamelo en una frase y lo mando tal cual.',
@@ -125,7 +131,9 @@ export default {
     await env.RATE_LIMIT.put(claveIp, String(usoIp + 1), { expirationTtl: 172800 });
     await env.RATE_LIMIT.put(claveGlobal, String(usoGlobal + 1), { expirationTtl: 172800 });
 
-    const res = await fetch('https://api.deepseek.com/chat/completions', {
+    let res;
+    try {
+      res = await fetch('https://api.deepseek.com/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -138,7 +146,10 @@ export default {
         temperature: 0.4,
         messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
       }),
-    });
+      });
+    } catch {
+      return responder({ error: 'Error llamando a la API' }, 502);
+    }
 
     if (!res.ok) {
       return responder({ error: 'Error llamando a la API' }, 502);
@@ -166,12 +177,16 @@ async function verificarTurnstile(token, request, env) {
   form.append('response', token);
   if (ip) form.append('remoteip', ip);
 
-  const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-    method: 'POST',
-    body: form,
-  });
-  const data = await res.json();
-  return data.success === true;
+  try {
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: form,
+    });
+    const data = await res.json();
+    return data.success === true;
+  } catch {
+    return false; // sin respuesta de Turnstile se trata como no verificado, con CORS y JSON normales
+  }
 }
 
 function json(obj, status = 200, cors = {}) {

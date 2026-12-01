@@ -21,7 +21,7 @@
  *   npx wrangler deploy --config ./wrangler.toml
  */
 import { FUENTES, prioridadClase, elegirFuentePrincipal } from './sources.js';
-import { obtenerItems } from './feed.js';
+import { obtenerItems, fechaIso } from './feed.js';
 import { resumir, revisarComoEditor, esReleaseSignificativo, generarPanorama, generarImporta, generarCategoria, pareceTruncado } from './resumen.js';
 import { obtenerTextoArticulo } from './articulo.js';
 import { renderDigest, renderArchivoIndice, renderError, renderFeedAtom, renderRobots, renderSitemap, renderHilo } from './paginas.js';
@@ -860,7 +860,7 @@ export async function ejecutarDigest(env, fuentes, pasada = `${fechaISO(0)}-sin-
         resumen,
         link: item.link,
         fuente: fuente.nombre,
-        fecha: item.fecha || new Date().toISOString(),
+        fecha: fechaIso(item.fecha) || new Date().toISOString(),
         relevancia: relevancia ?? null,
       };
       if (categoria) nuevo.categoria = categoria;

@@ -7,12 +7,23 @@ import { fetchContado } from './costes.js';
  * reales de las fuentes de este proyecto. Si una fuente nueva viene con un
  * formato raro, mejor arreglarlo aquí que tragar basura silenciosamente.
  */
+/** Solo http(s): un `javascript:` o `data:` de un feed acabaría en un href del digest. */
+export function enlaceHttp(url) {
+  return /^https?:\/\//i.test(String(url || '').trim()) ? String(url).trim() : '';
+}
+
+/** Fecha ISO válida o null. Los feeds mandan formatos RFC 822, ISO o basura. */
+export function fechaIso(texto) {
+  const t = Date.parse(texto);
+  return Number.isNaN(t) ? null : new Date(t).toISOString();
+}
+
 export function parsearFeed(xml) {
   const bloques = xml.match(/<item\b[\s\S]*?<\/item>/gi) || xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
   return bloques.map((bloque) => ({
     titulo: extraerEtiqueta(bloque, 'title'),
-    link: extraerLink(bloque),
-    guid: extraerEtiqueta(bloque, 'guid') || extraerEtiqueta(bloque, 'id') || extraerLink(bloque),
+    link: enlaceHttp(extraerLink(bloque)),
+    guid: extraerEtiqueta(bloque, 'guid') || extraerEtiqueta(bloque, 'id') || enlaceHttp(extraerLink(bloque)),
     fecha: extraerEtiqueta(bloque, 'pubDate') || extraerEtiqueta(bloque, 'published') || extraerEtiqueta(bloque, 'updated'),
     descripcion: extraerEtiqueta(bloque, 'description') || extraerEtiqueta(bloque, 'summary') || extraerEtiqueta(bloque, 'content'),
   }));

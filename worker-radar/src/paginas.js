@@ -146,7 +146,7 @@ function renderPieza(item) {
     ? ` · <a href="/hilo/${escapar(item.historiaId)}">ver hilo completo</a>`
     : '';
   const contexto = item.contexto
-    ? `<p class="contexto">↳ Contexto: <a href="${escapar(item.contexto.link)}" target="_blank" rel="noopener noreferrer">${escapar(item.contexto.titulo)}</a>${verHilo}</p>`
+    ? `<p class="contexto">↳ Contexto: <a href="${escapar(hrefSeguro(item.contexto.link))}" target="_blank" rel="noopener noreferrer">${escapar(item.contexto.titulo)}</a>${verHilo}</p>`
     : '';
   const importa = item.porQueImporta
     ? `<p class="importa"><strong>Por qué importa:</strong> ${escapar(item.porQueImporta)}</p>`
@@ -159,7 +159,7 @@ function renderPieza(item) {
       </div>
       ${estrellas}
     </div>
-    <h3><a href="${escapar(item.link)}" target="_blank" rel="noopener noreferrer">${escapar(item.titulo)}</a></h3>
+    <h3><a href="${escapar(hrefSeguro(item.link))}" target="_blank" rel="noopener noreferrer">${escapar(item.titulo)}</a></h3>
     <p>${escapar(item.resumen)}</p>
     ${importa}
     ${contexto}
@@ -233,12 +233,12 @@ export function renderDigest({ hoy, ayer, itemsHoy, itemsAyer, soloUnDia, panora
 
 /** Página de un hilo: todas las entregas de una misma historia, en orden cronológico. */
 export function renderHilo(entradas) {
-  const ordenadas = [...entradas].sort((a, b) => new Date(a.fecha || 0) - new Date(b.fecha || 0));
+  const ordenadas = [...entradas].sort((a, b) => msSeguro(a.fecha) - msSeguro(b.fecha));
   const items = ordenadas
     .map(
       (e) => `<li>
-        ${e.fecha ? `<div class="fecha-hilo">${escapar(new Date(e.fecha).toISOString().slice(0, 10))}</div>` : ''}
-        <a href="${escapar(e.link)}" target="_blank" rel="noopener noreferrer">${escapar(e.titulo)}</a>
+        ${isoSeguro(e.fecha, '') ? `<div class="fecha-hilo">${escapar(isoSeguro(e.fecha, '').slice(0, 10))}</div>` : ''}
+        <a href="${escapar(hrefSeguro(e.link))}" target="_blank" rel="noopener noreferrer">${escapar(e.titulo)}</a>
       </li>`
     )
     .join('');
@@ -294,8 +294,8 @@ ${urls.map((u) => `  <url><loc>${escaparXml(u)}</loc></url>`).join('\n')}
  * `fecha` guardada (formato previo a este cambio), cae al final.
  */
 export function renderFeedAtom({ origen, items }) {
-  const ordenados = [...items].sort((a, b) => new Date(b.fecha || 0) - new Date(a.fecha || 0));
-  const actualizado = ordenados[0]?.fecha || new Date().toISOString();
+  const ordenados = [...items].sort((a, b) => msSeguro(b.fecha) - msSeguro(a.fecha));
+  const actualizado = isoSeguro(ordenados[0]?.fecha, new Date().toISOString());
 
   const entradas = ordenados
     .map(
@@ -303,7 +303,7 @@ export function renderFeedAtom({ origen, items }) {
     <title>${escaparXml(item.titulo)}</title>
     <link href="${escaparXml(item.link)}" />
     <id>${escaparXml(item.link)}</id>
-    <updated>${new Date(item.fecha || Date.now()).toISOString()}</updated>
+    <updated>${isoSeguro(item.fecha, new Date().toISOString())}</updated>
     <author><name>${escaparXml([item.fuente, ...(item.fuentesAdicionales || [])].join(' · '))}</name></author>
     <summary>${escaparXml(item.resumen)}${item.porQueImporta ? ` Por qué importa: ${escaparXml(item.porQueImporta)}` : ''}${item.contexto ? ` (Contexto: ${escaparXml(item.contexto.titulo)} — ${escaparXml(item.contexto.link)})` : ''}</summary>
   </entry>`
@@ -318,9 +318,24 @@ export function renderFeedAtom({ origen, items }) {
   <link href="${origen}/" />
   <id>${origen}/</id>
   <author><name>Espacio Latente</name></author>
-  <updated>${new Date(actualizado).toISOString()}</updated>
+  <updated>${actualizado}</updated>
 ${entradas}
 </feed>`;
+}
+
+/** Datos ya guardados pueden traer fechas o enlaces malos: nunca deben tumbar la página. */
+function msSeguro(fecha) {
+  const t = Date.parse(fecha);
+  return Number.isNaN(t) ? 0 : t;
+}
+
+function isoSeguro(fecha, porDefecto) {
+  const t = Date.parse(fecha);
+  return Number.isNaN(t) ? porDefecto : new Date(t).toISOString();
+}
+
+function hrefSeguro(url) {
+  return /^https?:\/\//i.test(String(url || '').trim()) ? url : '#';
 }
 
 function escaparXml(texto) {
