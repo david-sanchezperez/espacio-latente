@@ -10,7 +10,6 @@ un pipeline de IA propio, **El Radar**, que corre como Cloudflare Worker en
 |---|---|---|
 | `src/` | El sitio: portada, rack de experimentos y proyectos, versión ES/EN | Cloudflare Pages, `espacio-latente.com` |
 | `worker-radar/` | El radar: digest de noticias de IA dos veces al día (colas, embeddings, memoria semántica, contabilidad de coste) | Worker, `radar.espacio-latente.com` |
-| `worker/` | Agente-bio conversacional. **Hoy desconectado** — ver más abajo | Worker |
 | `worker-buzon/` | Buzón de sugerencias con chat (DeepSeek) para acotar la idea antes de enviarla — lo usa `src/components/BuzonChat.jsx` | Worker |
 
 ```
@@ -122,8 +121,7 @@ Worker activo que da servicio al chat de `src/components/BuzonChat.jsx`: el
 visitante charla con DeepSeek para acotar una sugerencia antes de enviarla.
 Guardarraíles descritos en la cabecera de `worker-buzon/src/index.js`
 (Turnstile, límite por IP, límite global diario, tope de turnos por
-conversación). Comparte el KV namespace de rate-limiting con `worker/`
-(prefijos de clave distintos).
+conversación).
 
 ```bash
 cd worker-buzon
@@ -136,23 +134,6 @@ Y para desplegar, desde la raíz del repo:
 ```bash
 npm run desplegar:buzon
 ```
-
-## El agente-bio (`worker/`) — desconectado
-
-`src/components/AgenteBio.jsx` funciona hoy con respuestas fijas: no llama a
-ninguna API y no cuesta nada. El Worker de `worker/` sigue en el repo, pero
-**la web ya no lo usa**. Si sigue desplegado, es un endpoint público que
-puede gastar la API key sin que nadie lo utilice:
-
-```bash
-cd worker
-npx wrangler deployments list   # ¿sigue vivo?
-npx wrangler delete             # retirarlo (borrar la carpeta NO lo apaga)
-```
-
-Si algún día se reconecta, sus tres capas de protección (Turnstile, límite
-por IP y límite global diario en KV) están descritas en la cabecera de
-`worker/src/index.js`, y el CORS ya está restringido al propio dominio.
 
 ## Despliegue del sitio
 
